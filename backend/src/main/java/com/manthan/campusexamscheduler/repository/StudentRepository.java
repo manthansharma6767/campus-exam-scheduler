@@ -37,6 +37,8 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
 
     boolean existsByEnrollmentNumberAndStudentIdNot(String enrollmentNumber, Long studentId);
 
+    long countByDateOfBirthIsNull();
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE Student student

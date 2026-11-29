@@ -16,6 +16,7 @@ import com.manthan.campusexamscheduler.repository.AdministratorRepository;
 import com.manthan.campusexamscheduler.repository.StudentAbsenteeExamRepository;
 import com.manthan.campusexamscheduler.service.AdministratorService;
 import com.manthan.campusexamscheduler.service.AuthenticationService;
+import com.manthan.campusexamscheduler.service.DashboardService;
 import com.manthan.campusexamscheduler.service.DepartmentService;
 import com.manthan.campusexamscheduler.service.ExamService;
 import com.manthan.campusexamscheduler.service.RateLimitService;
@@ -154,6 +155,9 @@ class SchedulerWorkflowIntegrationTest {
 
     @Autowired
     private AdministratorRepository administratorRepository;
+
+    @Autowired
+    private DashboardService dashboardService;
 
     @Autowired
     private DepartmentService departmentService;
@@ -1254,6 +1258,68 @@ class SchedulerWorkflowIntegrationTest {
                 .noneMatch(savedSubject -> savedSubject.getSubjectId().equals(subject.getSubjectId())));
         assertTrue(departmentService.getAllDepartments().stream()
                 .noneMatch(savedDepartment -> savedDepartment.getDepartmentId().equals(department.getDepartmentId())));
+    }
+
+    @Test
+    void dashboardStatsReportCountsAndActionableDataGaps() throws Exception {
+        var before = dashboardService.getStats();
+
+        var department = departmentService.createDepartment(
+                DepartmentRequest.builder().departmentName(testName("Dashboard Stats Department")).build());
+        var subject = subjectService.createSubject(SubjectRequest.builder()
+                .subjectCode(testCode("DSH"))
+                .subjectName("Dashboard Stats Paper")
+                .semester(5)
+                .departmentId(department.getDepartmentId())
+                .build());
+        studentService.registerStudent(StudentRequest.builder()
+                .name("Dashboard Stats Student")
+                .email("dashboard.stats." + RUN_SUFFIX + "@example.test")
+                .password("StudentPass123")
+                .enrollmentNumber("RB-" + RUN_ID + "-DS")
+                .semester(5)
+                .departmentId(department.getDepartmentId())
+                .build());
+        examService.createExam(ExamRequest.builder()
+                .examDate(LocalDate.of(2099, 1, 15))
+                .examTime(LocalTime.of(9, 0))
+                .examEndTime(LocalTime.of(11, 0))
+                .roomNumber("Not assigned")
+                .building("Not assigned")
+                .subjectId(subject.getSubjectId())
+                .examType(ExamType.REGULAR)
+                .build());
+
+        var after = dashboardService.getStats();
+        assertEquals(before.getDepartmentCount() + 1, after.getDepartmentCount());
+        assertEquals(before.getSubjectCount() + 1, after.getSubjectCount());
+        assertEquals(before.getStudentCount() + 1, after.getStudentCount());
+        assertEquals(before.getExamCount() + 1, after.getExamCount());
+        assertEquals(before.getUpcomingExamCount() + 1, after.getUpcomingExamCount());
+        assertEquals(before.getStudentsMissingDateOfBirth() + 1,
+                after.getStudentsMissingDateOfBirth());
+        assertEquals(before.getUpcomingExamsMissingVenue() + 1,
+                after.getUpcomingExamsMissingVenue());
+        assertTrue(after.getNextExamDate() != null
+                && !after.getNextExamDate().isBefore(LocalDate.now()));
+
+        mockMvc.perform(get("/api/dashboard/stats"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/dashboard/stats").with(user("test-admin")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.departmentCount").value((int) after.getDepartmentCount()))
+                .andExpect(jsonPath("$.subjectCount").value((int) after.getSubjectCount()))
+                .andExpect(jsonPath("$.studentCount").value((int) after.getStudentCount()))
+                .andExpect(jsonPath("$.examCount").value((int) after.getExamCount()))
+                .andExpect(jsonPath("$.upcomingExamCount")
+                        .value((int) after.getUpcomingExamCount()))
+                .andExpect(jsonPath("$.seatingPlanCount").isNumber())
+                .andExpect(jsonPath("$.seatAssignmentCount").isNumber())
+                .andExpect(jsonPath("$.studentsMissingDateOfBirth")
+                        .value((int) after.getStudentsMissingDateOfBirth()))
+                .andExpect(jsonPath("$.upcomingExamsMissingVenue")
+                        .value((int) after.getUpcomingExamsMissingVenue()))
+                .andExpect(jsonPath("$.nextExamDate").isString());
     }
 
     private ExamRequest examRequest(Long subjectId, LocalDate date, LocalTime time) {

@@ -60,6 +60,28 @@ public interface ExamRepository extends JpaRepository<Exam, Long> {
             ExamType examType
     );
 
+    long countByExamDateGreaterThanEqual(LocalDate date);
+
+    long countByExamDate(LocalDate date);
+
+    @Query("""
+            SELECT COUNT(e)
+            FROM Exam e
+            WHERE e.examDate >= :today
+              AND (LOWER(e.building) = LOWER(:venue)
+                   OR LOWER(e.roomNumber) = LOWER(:venue))
+            """)
+    long countUpcomingExamsMissingVenue(
+            @Param("today") LocalDate today,
+            @Param("venue") String venue);
+
+    @Query("""
+            SELECT MIN(e.examDate)
+            FROM Exam e
+            WHERE e.examDate >= :today
+            """)
+    LocalDate findNextExamDate(@Param("today") LocalDate today);
+
     boolean existsBySubject_SubjectIdAndExamDateAndExamTimeAndExamType(
             Long subjectId, LocalDate examDate, LocalTime examTime, ExamType examType);
 

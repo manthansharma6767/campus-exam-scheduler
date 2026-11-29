@@ -19,6 +19,7 @@ Campus Exam Scheduler is a full-stack application for publishing university exam
 - Per-student absentee-paper assignments with administrator-controlled locks
 - Seating-plan PDF import and public roll-number seat lookup
 - CSV exports for the filtered exam timetable and complete seating-plan rosters
+- Dashboard summary with live record counts, next-exam visibility, and data-quality warnings for missing dates of birth and upcoming exams without venues
 - Administrator password change from the dashboard, with other sessions revoked immediately
 
 ### Student experience
@@ -313,6 +314,7 @@ All endpoints return JSON unless noted. Multipart endpoints accept a `file` part
 | --- | --- | --- |
 | Authentication | `POST /api/auth/login`, `POST /api/auth/register`, `PUT /api/auth/password` | Login and bootstrap are public; bootstrap also requires `X-Admin-Setup-Token`; password change requires an administrator JWT and returns a replacement JWT |
 | Administrator CRUD | `/api/admins`, `/api/departments`, `/api/subjects`, `/api/students`, `/api/exams` | Administrator JWT |
+| Dashboard summary | `GET /api/dashboard/stats` | Administrator JWT |
 | Public exam search | `GET /api/exams/search?query=&semester=&date=&examType=` | Public |
 | Public schedule | `GET /api/students/{enrollmentNumber}/schedule` | Public |
 | Student verification | `POST /api/students/{enrollmentNumber}/verify` with `{ "dateOfBirth": "YYYY-MM-DD" }` | Public and rate-limited; returns a 10-minute verification token |

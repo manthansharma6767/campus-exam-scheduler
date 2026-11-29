@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Container from '@mui/material/Container';
@@ -15,6 +15,8 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import TextField from '@mui/material/TextField';
 import Snackbar from '@mui/material/Snackbar';
+import Skeleton from '@mui/material/Skeleton';
+import MuiLink from '@mui/material/Link';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import PeopleIcon from '@mui/icons-material/People';
@@ -23,6 +25,9 @@ import ChairIcon from '@mui/icons-material/Chair';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import LockResetIcon from '@mui/icons-material/LockReset';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import api from '../services/api';
 
 const dashboardCards = [
@@ -32,6 +37,8 @@ const dashboardCards = [
     icon: AccountBalanceIcon,
     path: '/admin/departments',
     color: '#E65100',
+    countKey: 'departmentCount',
+    countLabel: 'departments',
   },
   {
     title: 'Subjects',
@@ -39,6 +46,8 @@ const dashboardCards = [
     icon: MenuBookIcon,
     path: '/admin/subjects',
     color: '#FF8F00',
+    countKey: 'subjectCount',
+    countLabel: 'subjects',
   },
   {
     title: 'Students',
@@ -46,6 +55,8 @@ const dashboardCards = [
     icon: PeopleIcon,
     path: '/admin/students',
     color: '#FFB300',
+    countKey: 'studentCount',
+    countLabel: 'students',
   },
   {
     title: 'Exams',
@@ -53,6 +64,8 @@ const dashboardCards = [
     icon: QuizIcon,
     path: '/admin/exams',
     color: '#BF360C',
+    countKey: 'examCount',
+    countLabel: 'exams',
   },
   {
     title: 'Seating Plans',
@@ -60,10 +73,36 @@ const dashboardCards = [
     icon: ChairIcon,
     path: '/admin/seating',
     color: '#7E57C2',
+    countKey: 'seatingPlanCount',
+    countLabel: 'plans',
   },
 ];
 
 const emptyPasswordForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
+
+function formatExamDate(value) {
+  if (!value) return '';
+  const date = new Date(`${value}T00:00:00`);
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function cardDetail(card, stats) {
+  if (card.countKey === 'studentCount' && stats.studentsMissingDateOfBirth > 0) {
+    return `${stats.studentsMissingDateOfBirth.toLocaleString()} missing date of birth`;
+  }
+  if (card.countKey === 'examCount') {
+    return `${stats.upcomingExamCount.toLocaleString()} upcoming`;
+  }
+  if (card.countKey === 'seatingPlanCount') {
+    return `${stats.seatAssignmentCount.toLocaleString()} seats mapped`;
+  }
+  return '';
+}
 
 export default function Dashboard() {
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
@@ -71,6 +110,24 @@ export default function Dashboard() {
   const [passwordError, setPasswordError] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
+  const [stats, setStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState('');
+
+  const loadStats = async () => {
+    setStatsLoading(true);
+    setStatsError('');
+    try {
+      const response = await api.get('/api/dashboard/stats');
+      setStats(response.data);
+    } catch {
+      setStatsError('Dashboard metrics are unavailable right now.');
+    } finally {
+      setStatsLoading(false);
+    }
+  };
+
+  useEffect(() => { loadStats(); }, []);
 
   const openPasswordDialog = () => {
     setPasswordForm(emptyPasswordForm);
@@ -184,6 +241,158 @@ export default function Dashboard() {
           <Container maxWidth="lg" sx={{ py: { xs: 4, md: 5 } }}>
             <Box
               sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 2,
+                mb: 2.5,
+              }}
+            >
+              <Box>
+                <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                  Overview
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#888' }}>
+                  Live counts from your examination database
+                </Typography>
+              </Box>
+              <Button
+                size="small"
+                startIcon={<RefreshIcon />}
+                onClick={loadStats}
+                disabled={statsLoading}
+                sx={{ color: '#B0B0B0', '&:hover': { color: '#FFB300' } }}
+              >
+                Refresh
+              </Button>
+            </Box>
+
+            {statsError && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 3 }}
+                action={(
+                  <Button color="inherit" size="small" onClick={loadStats}>
+                    Retry
+                  </Button>
+                )}
+              >
+                {statsError}
+              </Alert>
+            )}
+
+            {stats && (
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 2,
+                  p: 2.5,
+                  mb: 3,
+                  borderRadius: 2,
+                  border: '1px solid rgba(255, 179, 0, 0.25)',
+                  backgroundColor: 'rgba(255, 179, 0, 0.06)',
+                }}
+              >
+                <CalendarMonthIcon sx={{ fontSize: 30, color: '#FFB300' }} />
+                <Box sx={{ flexGrow: 1, minWidth: 200 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: '#B0B0B0',
+                      fontWeight: 600,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Next scheduled exam
+                  </Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                    {stats.nextExamDate ? formatExamDate(stats.nextExamDate) : 'No upcoming exams'}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 2.5 }}>
+                  <Box>
+                    <Typography variant="body1" sx={{ fontWeight: 700, color: '#FFB300' }}>
+                      {stats.upcomingExamCount.toLocaleString()}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#B0B0B0' }}>
+                      upcoming
+                    </Typography>
+                  </Box>
+                  <Box>
+                    <Typography variant="body1" sx={{ fontWeight: 700, color: '#FFB300' }}>
+                      {stats.examsToday.toLocaleString()}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#B0B0B0' }}>
+                      today
+                    </Typography>
+                  </Box>
+                </Box>
+                <Button
+                  component={Link}
+                  to="/admin/exams"
+                  size="small"
+                  variant="outlined"
+                  sx={{
+                    color: '#FFB300',
+                    borderColor: 'rgba(255, 179, 0, 0.4)',
+                    '&:hover': {
+                      borderColor: '#FFB300',
+                      backgroundColor: 'rgba(255, 179, 0, 0.08)',
+                    },
+                  }}
+                >
+                  View exams
+                </Button>
+              </Box>
+            )}
+
+            {stats && (stats.studentsMissingDateOfBirth > 0 || stats.upcomingExamsMissingVenue > 0) && (
+              <Alert severity="warning" icon={<WarningAmberIcon />} sx={{ mb: 3 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                  Needs attention
+                </Typography>
+                <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                  {stats.studentsMissingDateOfBirth > 0 && (
+                    <li>
+                      <Typography variant="body2">
+                        <MuiLink
+                          component={Link}
+                          to="/admin/students"
+                          color="inherit"
+                          sx={{ fontWeight: 700 }}
+                        >
+                          {stats.studentsMissingDateOfBirth.toLocaleString()} student
+                          {stats.studentsMissingDateOfBirth === 1 ? '' : 's'}
+                        </MuiLink>{' '}
+                        missing a date of birth, so student verification is unavailable for them.
+                      </Typography>
+                    </li>
+                  )}
+                  {stats.upcomingExamsMissingVenue > 0 && (
+                    <li>
+                      <Typography variant="body2">
+                        <MuiLink
+                          component={Link}
+                          to="/admin/exams"
+                          color="inherit"
+                          sx={{ fontWeight: 700 }}
+                        >
+                          {stats.upcomingExamsMissingVenue.toLocaleString()} upcoming exam
+                          {stats.upcomingExamsMissingVenue === 1 ? '' : 's'}
+                        </MuiLink>{' '}
+                        still need a building or room assignment.
+                      </Typography>
+                    </li>
+                  )}
+                </Box>
+              </Alert>
+            )}
+
+            <Box
+              sx={{
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: '1fr',
@@ -195,6 +404,7 @@ export default function Dashboard() {
             >
               {dashboardCards.map((card) => {
                 const IconComp = card.icon;
+                const detail = stats ? cardDetail(card, stats) : '';
                 return (
                   <Card
                     key={card.title}
@@ -222,17 +432,47 @@ export default function Dashboard() {
                     <CardContent sx={{ p: 3, flexGrow: 1 }}>
                       <Box
                         sx={{
-                          width: 52,
-                          height: 52,
-                          borderRadius: 2.5,
-                          backgroundColor: `${card.color}18`,
                           display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
+                          alignItems: 'flex-start',
+                          justifyContent: 'space-between',
+                          gap: 2,
                           mb: 2,
                         }}
                       >
-                        <IconComp sx={{ fontSize: 28, color: card.color }} />
+                        <Box
+                          sx={{
+                            width: 52,
+                            height: 52,
+                            borderRadius: 2.5,
+                            backgroundColor: `${card.color}18`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <IconComp sx={{ fontSize: 28, color: card.color }} />
+                        </Box>
+                        <Box sx={{ textAlign: 'right' }}>
+                          {statsLoading ? (
+                            <Skeleton
+                              variant="text"
+                              width={64}
+                              height={48}
+                              sx={{ bgcolor: 'rgba(255,255,255,0.08)' }}
+                            />
+                          ) : (
+                            <Typography
+                              variant="h4"
+                              sx={{ fontWeight: 800, lineHeight: 1, color: card.color }}
+                            >
+                              {stats ? (stats[card.countKey] ?? 0).toLocaleString() : '—'}
+                            </Typography>
+                          )}
+                          <Typography variant="caption" sx={{ color: '#888' }}>
+                            {card.countLabel}
+                          </Typography>
+                        </Box>
                       </Box>
                       <Typography variant="h5" sx={{ fontWeight: 700, mb: 1, color: '#FFFFFF' }}>
                         {card.title}
@@ -243,6 +483,14 @@ export default function Dashboard() {
                       >
                         {card.description}
                       </Typography>
+                      {!statsLoading && detail && (
+                        <Typography
+                          variant="caption"
+                          sx={{ display: 'block', mt: 1.5, color: '#FFB300', fontWeight: 600 }}
+                        >
+                          {detail}
+                        </Typography>
+                      )}
                     </CardContent>
                     <CardActions sx={{ px: 3, pb: 2.5 }}>
                       <Button
